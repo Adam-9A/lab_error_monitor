@@ -94,7 +94,7 @@ def create_file(sub_folder: str, c_date: str, c_time: str) -> str:
     root_tag = "<automationErrorLog>\n"
     with open(file_name, "w") as file:
         file.write(root_tag)
-
+    #if applied this comment will ...
 
     return file_name
 
@@ -114,30 +114,32 @@ def generate_single_error(c_date, c_time) -> str:
 
     # this tomorrow 3.12
 
-
-
 def main():
-    a_date, a_time = get_current_date()
-    folder_path = "demo_xml_files" #where will this be created?
-    sub_folder = create_folders(folder_path, a_date)
-    file_name = create_file(sub_folder, a_date, a_time)
+    while True: # recursion can be avoided with while True
+        a_date, a_time = get_current_date()
+        folder_path = "demo_xml_files"
+        sub_folder = create_folders(folder_path, a_date)
+        file_name = create_file(sub_folder, a_date, a_time)
 
+        try:
+            for _ in range(50):
+                c_date, c_time = get_current_date()
+                if c_date != a_date:
+                    break
+                print("Generating new error ..")
+                one_error = generate_single_error(c_date, c_time)
+                with open(file_name, "a") as file:
+                    file.write(one_error + "\n")
+                print("Initialize error generation ...")
+                time.sleep(20)
 
-    for _ in range(50):
-        c_date, c_time = get_current_date()
-        if c_date != a_date:
+        except KeyboardInterrupt: # manually closed/crahed program
+            print("Program abruptly stopped.")
+            break
+
+        finally:
             with open(file_name, "a") as file:
                 file.write("</automationErrorLog>")
-            return main() #to avoid the recursion bug
-        one_error = generate_single_error(c_date, c_time)
-        with open(file_name, "a") as file:
-            file.write(one_error + "\n")
-        print("Initialize error generation ...")
-        time.sleep(20)
-        print("Generating next error ..")
-
-    with open(file_name, "a") as file:
-        file.write("</automationErrorLog>")
 
 
 if __name__ == "__main__":
