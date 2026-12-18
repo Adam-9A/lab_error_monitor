@@ -1,0 +1,144 @@
+# First, think about the responsibilities.
+# Here we have  : check whether the main folder is there, if not, create it.
+#                 determine today's date
+#                 check whether the subfolder for today's date exists, if not, create it
+#                 create new file with today's date and time inside the subfolder
+#                 write opening root element <automationErrorLog>
+#                 generate 4 error entries with a certain schema, wait 1 minute, insert entries into XML
+#                 repeat 9 times (36 errors in total per file in best case)
+#                 write closing root element </..>, close file
+#                 create new XML file.
+
+from datetime import datetime
+import random
+import time
+import os
+
+class ErrorMaker:
+    def __init__(self, c_date, c_time):
+        self.date = c_date
+        self.time = c_time
+        self.timestamp = self.gen_timestamp()
+        self.nodeID = self.gen_nodeid()
+        self.nodetype = self.gen_nodetype()
+        self.errorcode, self.moreinfo = self.gen_errorcode_and_info()
+        self.sampleID = self.gen_sampleid()
+        self.carrierID = self.gen_carrierid()
+        self.offline = self.gen_offline()
+
+    def gen_timestamp(self) -> str:
+        return self.date + "T" + self.time
+
+    @staticmethod
+    def gen_nodeid() -> str:
+        return str(random.randint(1,25))
+
+    def gen_nodetype(self) -> str:
+        groups = {("1", "2", "3", "4", "5"): "AAX",
+                  ("6", "7", "8", "9", "10"): "BYR",
+                  ("11", "12", "13", "14", "15"): "CLA",
+                  ("16", "17", "18", "19", "20"): "DAI",
+                  ("21", "22", "23", "24", "25"): "EEE" }
+
+        #dictionary comprehension
+        nodes = {node_id: node_type for ids, node_type in groups.items() for node_id in ids}
+        return nodes[self.nodeID]
+
+    @staticmethod
+    def gen_errorcode_and_info() -> tuple[str, str]:
+        e_codes = { "E001": "Machine overheated",
+                    "E002": "Sensor malfunction detected",
+                    "E003": "Carrier failed to reach transfer position",
+                    "E004": "Motor overload detected",
+                    "E005": "Communication timeout",
+                    "E006": "Insufficient pneumatic pressure",
+                    "E007": "Barcode could not be read",
+                    "E008": "Conveyor belt obstruction detected",
+                    "E009": "Gripper failed to release sample"       }
+
+        return random.choice(list(e_codes.items()))
+
+    @staticmethod
+    def gen_sampleid() -> str:
+        return f"L26{random.randint(0, 99999):05d}DOC{random.randint(0,9)}"
+
+    @staticmethod
+    def gen_carrierid() -> str:
+        carrier_ids = ["", *range(7)]
+        return str(random.choice(carrier_ids))
+
+    @staticmethod
+    def gen_offline():
+        states = "Yes", "No"
+        return states[random.randint(0,1)]
+        #or return random.choice(("Yes", "No"))
+
+def get_current_date() -> tuple[str, str]:
+    current_dt = datetime.now()
+    print (current_dt)
+    return ( current_dt.strftime("%Y-%m-%d"),
+             current_dt.strftime("%H:%M:%S") )
+
+def create_folders(folder_path: str, c_dt: str) -> str:
+    os.makedirs(folder_path, exist_ok=True) #demo_xml_files
+
+    sub_folder = os.path.join(folder_path, c_dt) #demo_xml_files/2026-12-02
+    os.makedirs(sub_folder, exist_ok=True)
+
+    return sub_folder
+
+def create_file(sub_folder: str, c_date: str, c_time: str) -> str:
+    file_name = os.path.join(sub_folder, "XML_created_at_" + c_time.replace(":", "-") + ".xml")
+    if os.path.exists(file_name):
+        return file_name
+    root_tag = "<automationErrorLog>\n"
+    with open(file_name, "w") as file:
+        file.write(root_tag)
+
+
+    return file_name
+
+#I don't necessarily have to get further ahead. What matters is that I stick to the problem.
+
+#for 18.12, task: how to assign our class values correctly?
+def generate_single_error(c_date, c_time) -> str:
+    """<Error timestamp="2025-09-03T10:09:28.357+02:00" nodeID="9" nodetype="CO8"
+    errorcode="3AB9" sampleID="" carrierID="" moreinfo="Rack Not Arrived To Transfer Position " Off-line="No"/>"""
+    n_e = ErrorMaker(c_date, c_time)
+
+    text =(f"""<Error timestamp="{n_e.timestamp}" nodeID="{n_e.nodeID}" """
+           f"""nodetype="{n_e.nodetype}" errorcode="{n_e.errorcode}" sampleID="{n_e.sampleID}" """
+           f"""carrierID="{n_e.carrierID}" moreinfo="{n_e.moreinfo}" Off-line="{n_e.offline}"/>""" )
+
+    return text
+
+    # this tomorrow 3.12
+
+
+
+def main():
+    a_date, a_time = get_current_date()
+    folder_path = "demo_xml_files" #where will this be created?
+    sub_folder = create_folders(folder_path, a_date)
+    file_name = create_file(sub_folder, a_date, a_time)
+
+
+    for _ in range(50):
+        c_date, c_time = get_current_date()
+        if c_date != a_date:
+            with open(file_name, "a") as file:
+                file.write("</automationErrorLog>")
+            return main() #to avoid the recursion bug
+        one_error = generate_single_error(c_date, c_time)
+        with open(file_name, "a") as file:
+            file.write(one_error + "\n")
+        print("Initialize error generation ...")
+        time.sleep(20)
+        print("Generating next error ..")
+
+    with open(file_name, "a") as file:
+        file.write("</automationErrorLog>")
+
+
+if __name__ == "__main__":
+    main()
