@@ -9,7 +9,8 @@
 #                 write closing root element </..>, close file
 #                 create new XML file.
 
-from datetime import datetime
+from datetime import datetime, timedelta
+from tkinter import ttk
 import random
 import time
 import os
@@ -80,7 +81,7 @@ def get_current_date() -> tuple[str, str]:
              current_dt.strftime("%H:%M:%S") )
 
 def create_folders(folder_path: str, c_dt: str) -> str:
-    os.makedirs(folder_path, exist_ok=True) #demo_xml_files
+    os.makedirs(folder_path, exist_ok=True) #demo_xml_files exist_ok=True says "dont throw exception if folder exists"
 
     sub_folder = os.path.join(folder_path, c_dt) #demo_xml_files/2026-12-02
     os.makedirs(sub_folder, exist_ok=True)
@@ -97,7 +98,6 @@ def create_file(sub_folder: str, c_date: str, c_time: str) -> str:
     #if applied this comment will ...
 
     return file_name
-
 #I don't necessarily have to get further ahead. What matters is that I stick to the problem.
 
 #for 18.12, task: how to assign our class values correctly?
@@ -114,7 +114,30 @@ def generate_single_error(c_date, c_time) -> str:
 
     # this tomorrow 3.12
 
-def main():
+def generate_full_xml_file():
+    a_date, a_time = get_current_date()
+    folder_path = "demo_xml_files"
+    sub_folder = create_folders(folder_path, a_date)
+    file_name = create_file(sub_folder, a_date, a_time)
+
+    start = datetime.now()
+    try:
+        print("Generating dummy file with 100 errors")
+        hundred_errors = []
+        for i in range(100):
+            new_dt = start + timedelta(seconds=(i*30))
+            new_date = new_dt.strftime("%Y-%m-%d")
+            new_time = new_dt.strftime("%H:%M:%S")
+            one_error = generate_single_error(new_date, new_time) + "\n"
+            hundred_errors.append(one_error)
+        with open(file_name, "a") as file:
+            file.write("".join(hundred_errors))
+
+    finally:
+        with open(file_name, "a") as f:
+            f.write("</automationErrorLog>")
+
+def generate_live_xml_file():
     while True: # recursion can be avoided with while True
         a_date, a_time = get_current_date()
         folder_path = "demo_xml_files"
@@ -142,5 +165,30 @@ def main():
                 file.write("</automationErrorLog>")
 
 
-if __name__ == "__main__":
-    main()
+
+on_off = True
+
+def add_demo(parent):
+    button = ttk.Button(parent, text="Demo")
+    button.grid(row=2, column=1)
+
+    button2 = ttk.Button(parent, text="Live XML-generator", command=generate_live_xml_file)
+    button2.grid(row=2, column=2)
+    button2.grid_remove()
+
+    button3 = ttk.Button(parent, text="Create one XML", command=generate_full_xml_file)
+    button3.grid(row=2, column=3)
+    button3.grid_remove()
+
+    button.configure(command= lambda a=button2 ,b=button3 : add_demo_extension(a,b))
+
+
+def add_demo_extension(button2, button3):
+    global on_off
+    if on_off:
+        button2.grid()
+        button3.grid()
+    else:
+        button2.grid_remove()
+        button3.grid_remove()
+    on_off = not on_off

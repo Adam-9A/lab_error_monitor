@@ -101,6 +101,8 @@ class ErrorMonitor:
         filter_frame = tk.LabelFrame(self.root, text="Filters")
         filter_frame.pack(fill="x", padx=10, pady=5)
 
+        self.filter_frame = filter_frame #changed this to an instance-attribute to add demo plugin
+
         self._build_time_filters(filter_frame)
         self._build_entity_filters(filter_frame)
         self._build_filter_buttons(filter_frame)

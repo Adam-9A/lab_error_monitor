@@ -6,6 +6,7 @@ from tkinter import messagebox
 from graphical_ui import ErrorMonitor
 from database import ensure_db, init_db
 import tkinter as tk
+from demo_extension import add_demo
 
 
 def main() -> None:
@@ -23,7 +24,8 @@ def main() -> None:
         return
 
     root = tk.Tk()
-    ErrorMonitor(root)
+    monitor = ErrorMonitor(root)
+    add_demo(monitor.filter_frame)
     root.mainloop()
 
 
