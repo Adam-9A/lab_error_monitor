@@ -50,7 +50,7 @@ class ErrorMonitor:
         data_for_button = (("Start", self.show_initial_page),
                            ("Load more", self.load_next_page),
                            ("Select Folder", self.parse_multiple_files),
-                           ("Select File", self.parse_single_file)  )
+                           ("Select File", self.    parse_single_file)  )
 
         self.status_label = tk.Label(top, text="Ready")
         self.status_label.pack(side="right", padx=15)

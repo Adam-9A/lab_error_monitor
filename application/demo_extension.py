@@ -11,6 +11,8 @@
 
 from datetime import datetime, timedelta
 from tkinter import ttk
+from collections.abc import Callable
+import threading
 import random
 import time
 import os
@@ -86,19 +88,25 @@ def create_folders(folder_path: str, c_dt: str) -> str:
     sub_folder = os.path.join(folder_path, c_dt) #demo_xml_files/2026-12-02
     os.makedirs(sub_folder, exist_ok=True)
 
+    #ToDO One folder containing all the files is enough
     return sub_folder
 
 def create_file(sub_folder: str, c_date: str, c_time: str) -> str:
-    file_name = os.path.join(sub_folder, "XML_created_at_" + c_time.replace(":", "-") + ".xml")
-    if os.path.exists(file_name):
-        return file_name
-    root_tag = "<automationErrorLog>\n"
-    with open(file_name, "w") as file:
-        file.write(root_tag)
-    #if applied this comment will ...
+    base_name = "XML_created_at_" + c_time.replace(":", "-")
+    counter = 0
 
-    return file_name
-#I don't necessarily have to get further ahead. What matters is that I stick to the problem.
+    while True:
+        suffix = f"_{counter}" if counter > 0 else ""
+        file_name = os.path.join(sub_folder, base_name + suffix + ".xml")
+
+        root_tag = "<automationErrorLog>\n"
+        try:
+            with open(file_name, "x") as file: #x mode raises FileExistsError if the file already exists
+                file.write(root_tag)
+            return file_name
+        except FileExistsError:
+            counter += 1
+
 
 #for 18.12, task: how to assign our class values correctly?
 def generate_single_error(c_date, c_time) -> str:
@@ -114,7 +122,7 @@ def generate_single_error(c_date, c_time) -> str:
 
     # this tomorrow 3.12
 
-def generate_full_xml_file():
+def generate_full_xml_file() -> None:
     a_date, a_time = get_current_date()
     folder_path = "demo_xml_files"
     sub_folder = create_folders(folder_path, a_date)
@@ -137,8 +145,8 @@ def generate_full_xml_file():
         with open(file_name, "a") as f:
             f.write("</automationErrorLog>")
 
-def generate_live_xml_file():
-    while True: # recursion can be avoided with while True
+def generate_live_xml_file() -> None:
+    while not stop_event.is_set(): #as long as stop_event == False generate errors
         a_date, a_time = get_current_date()
         folder_path = "demo_xml_files"
         sub_folder = create_folders(folder_path, a_date)
@@ -154,9 +162,12 @@ def generate_live_xml_file():
                 with open(file_name, "a") as file:
                     file.write(one_error + "\n")
                 print("Initialize error generation ...")
-                time.sleep(20)
 
-        except KeyboardInterrupt: # manually closed/crahed program
+                should_stop = stop_event.wait(5)
+                if should_stop: #wait for 20 seconds, if a stop was requested, leave the loop
+                    break
+
+        except KeyboardInterrupt: # manually closed
             print("Program abruptly stopped.")
             break
 
@@ -164,31 +175,47 @@ def generate_live_xml_file():
             with open(file_name, "a") as file:
                 file.write("</automationErrorLog>")
 
+stop_event: threading.Event = threading.Event() #starts as False
+worker: threading.Thread | None = None
+
+def _run_background_generator(task: Callable[[], None]) -> None:
+    global stop_event
+    global worker
+
+    if worker is not None and worker.is_alive():
+        stop_event.set() #sets it to True
+        return
+
+    stop_event.clear() #sets it False just to be on the safe side!
+    worker = threading.Thread(target=task, daemon=True)
+    worker.start()
+
+    print(worker.is_alive()) # true if still running
 
 
-on_off = True
+
 
 def add_demo(parent):
     button = ttk.Button(parent, text="Demo")
-    button.grid(row=2, column=1)
+    button.grid(row=2, column=1, padx=2)
 
-    button2 = ttk.Button(parent, text="Live XML-generator", command=generate_live_xml_file)
-    button2.grid(row=2, column=2)
+    button2 = ttk.Button(parent, text="Live XML-generator", command=lambda a=generate_live_xml_file : _run_background_generator(a))
+    button2.grid(row=2, column=2, padx=2)
     button2.grid_remove()
 
     button3 = ttk.Button(parent, text="Create one XML", command=generate_full_xml_file)
-    button3.grid(row=2, column=3)
+    button3.grid(row=2, column=3, padx=2)
     button3.grid_remove()
 
     button.configure(command= lambda a=button2 ,b=button3 : add_demo_extension(a,b))
 
+#NEED to add threading to avoid gui freeze
 
 def add_demo_extension(button2, button3):
-    global on_off
-    if on_off:
+
+    if not button2.winfo_ismapped():
         button2.grid()
         button3.grid()
     else:
         button2.grid_remove()
         button3.grid_remove()
-    on_off = not on_off
