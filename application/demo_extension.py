@@ -11,6 +11,7 @@
 
 from datetime import datetime, timedelta
 from tkinter import ttk
+import tkinter as tk
 from collections.abc import Callable
 import threading
 import random
@@ -163,7 +164,7 @@ def generate_live_xml_file() -> None:
                     file.write(one_error + "\n")
                 print("Initialize error generation ...")
 
-                should_stop = stop_event.wait(5)
+                should_stop = stop_event.wait(2.5)
                 if should_stop: #wait for 20 seconds, if a stop was requested, leave the loop
                     break
 
@@ -195,21 +196,58 @@ def _run_background_generator(task: Callable[[], None]) -> None:
 
 
 
-def add_demo(parent):
-    button = ttk.Button(parent, text="Demo")
+def add_demo(parent) -> None:
+    def update_live_button(current_worker: threading.Thread) -> None:
+        if worker is not current_worker: #if global worker is None
+            return
+
+        if current_worker.is_alive():
+            if stop_event.is_set():
+                button2.config(text="Stopping...", bg="orange")
+            else:
+                button2.config(text="● LIVE", bg="lightgreen")
+
+            parent.after(200, lambda: update_live_button(current_worker))
+        else:
+            button2.config(text="Live XML-generator", bg="lightgray")
+
+    def toggle_live_generator() -> None:
+        if worker is not None and worker.is_alive():
+            stop_event.set()
+            button2.config(text="Stopping...", bg="orange")
+            return
+
+        _run_background_generator(generate_live_xml_file)
+        if worker is not None:
+            update_live_button(worker)
+
+    demo_frame = ttk.Frame(parent)
+    demo_frame.grid(row=2, column=1, columnspan=3, sticky="w")
+
+    button = ttk.Button(demo_frame, text="Demo")
     button.grid(row=2, column=1, padx=2)
 
-    button2 = ttk.Button(parent, text="Live XML-generator", command=lambda a=generate_live_xml_file : _run_background_generator(a))
+    button2 = tk.Button(demo_frame, text="Live XML-generator", command=toggle_live_generator)
     button2.grid(row=2, column=2, padx=2)
-    button2.grid_remove()
 
-    button3 = ttk.Button(parent, text="Create one XML", command=generate_full_xml_file)
+    button3 = ttk.Button(demo_frame, text="Create one XML", command=generate_full_xml_file)
     button3.grid(row=2, column=3, padx=2)
+
+    demo_frame.update_idletasks()
+    demo_frame.configure(width=demo_frame.winfo_reqwidth(),
+                         height=demo_frame.winfo_reqheight())
+
+    demo_frame.grid_propagate(False)
+
+
+    button2.grid_remove()
     button3.grid_remove()
 
     button.configure(command= lambda a=button2 ,b=button3 : add_demo_extension(a,b))
 
-#NEED to add threading to avoid gui freeze
+
+
+
 
 def add_demo_extension(button2, button3):
 

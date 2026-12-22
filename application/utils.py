@@ -51,7 +51,7 @@ def split_date_time(dt: datetime) -> tuple[str, str]:
     if not isinstance(dt, datetime):
         raise ValueError("dt must be an datetime object")
 
-    return ( dt.strftime("%Y.%m.%d"), # %d.%m.%Y had caused a listing bug since SQL query sorts lexicographically
+    return ( dt.strftime("%Y-%m-%d"), # %d.%m.%Y had caused a listing bug since SQL query sorts lexicographically
              dt.strftime("%H:%M:%S") )
 
 

@@ -2,8 +2,10 @@ import os
 import glob
 import time
 import threading
+from utils import app_dir
 import tkinter as tk
 from collections.abc import Callable
+from datetime import datetime
 from tkinter import filedialog, messagebox, ttk
 from services import import_xml_into_database, import_folder_into_database, import_unfinished_xml_into_database
 from database import get_values_for_filter, fetch_entries_page, fetch_filtered_page, fetch_full_string_by_id, insert_live_log_entries
@@ -36,6 +38,10 @@ class ErrorMonitor:
 
         self.refresh_combobox_options() #refresh_distinct_cashes
         self.blacklisted_errors = set()
+
+        self.monitoring_worker: threading.Thread | None = None
+        self.stop_monitoring_event: threading.Event = threading.Event()
+        self.initial_batch = True #workaround for historical ingestion in LiveXMLTracker
 
     def _build_layout(self) -> None:
         self._build_top_bar()
@@ -163,9 +169,21 @@ class ErrorMonitor:
         all_lines = self.tree.get_children()    # returns IDs of the rows in the table
         self.tree.delete(*all_lines)            # * asterisk operator: unpack tuple/list into separate arguments
 
+    @staticmethod
+    def _format_row_for_display(row: tuple) -> tuple:
+        date = row[1] #index 0 is the database ID
+
+        if isinstance(date, str):
+            try:
+                date = datetime.strptime(date, "%Y-%m-%d").strftime("%d %b, %Y")
+            except ValueError:
+                pass #keep the original value if formatting fails
+
+        return row[:1] + (date,) + row[2:]
+
     def insert_rows(self, rows: list[tuple[int | str | None, ...]]) -> None:
         for line in rows:
-            self.tree.insert("", "end", values=line)  # populates the table with the retrieved tuples from DB
+            self.tree.insert("", "end", values=self._format_row_for_display(line))  # populates the table with the retrieved tuples from DB
 
     def insert_live_rows(self, rows: tuple[tuple[str | None, ...], ...], ids: tuple[int | None, ...]) -> None:
         count = 0
@@ -173,7 +191,7 @@ class ErrorMonitor:
             if db_id is None: # since duplicate entries are ignored in the db, the row_id may be None.
                 continue
             one_line = (db_id,) + entry # tuple concatenation: db_id is turned into a tuple first
-            self.tree.insert("", 0, values=one_line)
+            self.tree.insert("", 0, values=self._format_row_for_display(one_line))
             count += 1
 
 
@@ -370,7 +388,7 @@ class ErrorMonitor:
         self._run_background_task(task=lambda: import_xml_into_database(filepath), on_success=self._on_parse_done)
 
     def parse_multiple_files(self) -> None:
-        folder = filedialog.askdirectory(title="Select folder containing XML files")
+        folder = filedialog.askdirectory(title="Select folder containing XML files", initialdir=app_dir())
         if not folder:
             return
 
@@ -378,34 +396,52 @@ class ErrorMonitor:
         self._run_background_task(task=lambda: import_folder_into_database(folder), on_success=self._on_parse_done)
     #endregion
 
-    #region Real-Time Monitoring (need divide responsibilities)
+    #region Real-Time Monitoring (need to divide responsibilities)
     def start_monitoring(self) -> None:
-        folder = filedialog.askdirectory(title="Select folder to monitor")
+        if self.monitoring_worker is not None and self.monitoring_worker.is_alive():
+            self.stop_monitoring_event.set() #requests a stop!
+            self.status_label.config(text="Stopping live monitoring...")
+            return
+
+
+        folder = filedialog.askdirectory(title="Select folder to monitor", initialdir=app_dir())
         if not folder:
             messagebox.showinfo("None selected", "Select a viable folder")
             return
+        self.stop_monitoring_event.clear()
+        self.initial_batch = True
+        self.live_tracker = LiveXMLTracker() #resets last_size since else the tracker keeps its state across moni. sessions
 
-        self.monitoring = True
-        self.monitor_button.config(state="disabled")
+        #TEST below
+        self.monitor_button.config(text="LIVE", bg="#2c3e50", fg="red", bd=3, relief="ridge", pady=1, highlightthickness=2, highlightbackground="black", highlightcolor="black")
         self.status_label.config(text="Live monitoring is ongoing")
-        threading.Thread(target=self._monitor_folder, args=(folder,), daemon=True).start()
+        self.monitoring_worker = (threading.Thread(target=self._monitor_folder, args=(folder,), daemon=True))
+        self.monitoring_worker.start()
+
         # args passes positional arguments to a thread's target function
         # self.monitor_folder(*args) -> unpacks the one-element tuple into the str
 
     def _monitor_folder(self, folder: str) -> None:
-        while self.monitoring:
-            newest: str | None = self._get_newest_xml_file(folder)
-            if newest is None:
-                time.sleep(1) # 1 second
-                continue
+        try:
+            while not self.stop_monitoring_event.is_set():
+                newest: str | None = self._get_newest_xml_file(folder)
+                if newest is None:
+                    self.stop_monitoring_event.wait(1) # 1 second
+                    continue
 
-            try:
-                self._process_live_file(newest)
-            except Exception as exc:
-                print("MONITOR ERROR:", exc)
-                self._handle_monitoring_error(exc)
+                try:
+                    self._process_live_file(newest)
+                except Exception as exc:
+                    print("MONITOR ERROR:", exc)
+                    self._handle_monitoring_error(exc)
 
-            time.sleep(1)
+                self.stop_monitoring_event.wait(1)
+        finally:
+            if self.stop_monitoring_event.is_set():
+                self.root.after(0, lambda : self.monitor_button.config(text="Real-time monitoring", bg="#2c3e50", fg="blue", bd=3, relief="ridge",
+                                           pady=1,
+                                           highlightthickness=2, highlightbackground="white", highlightcolor="white"))
+                self.root.after(0, lambda: self.status_label.config(text="Live monitoring stopped"))
 
     @staticmethod
     def _get_newest_xml_file(folder: str) -> str | None:
@@ -417,14 +453,9 @@ class ErrorMonitor:
         return max(xml_files, key=os.path.getmtime) # since newest file has highest mtime -> max()
 
     def _process_live_file(self, filepath: str) -> None:
-        if os.path.getsize(filepath) > 0:
-            self.entries_loaded += import_unfinished_xml_into_database(filepath)
-            info = f"Live: {self.entries_loaded} entries"
-            self.root.after(0, lambda a=info: self.status_label.config(text=a))
-            self.root.after(0, lambda : self.show_initial_page())
-
         new_entries: list[dict[str, str | None]] = self.live_tracker.read_new_errors(filepath)
         if not new_entries:
+            self.initial_batch = False
             return
 
 
@@ -437,15 +468,16 @@ class ErrorMonitor:
         rows_for_class: list[tuple[str | None, ...]] = [row[0:2] + row [3:6] for row in rows_for_db]
 
         self.root.after(0, lambda ents=tuple(rows_for_graphical_ui), ids=tuple(db_ids): self.insert_live_rows(ents, ids))
-        self.root.after(0, lambda ents=tuple(rows_for_class): self._ingest_live_alerts(ents))
+        if not self.initial_batch:
+            self.root.after(0, lambda ents=tuple(rows_for_class): self._ingest_live_alerts(ents))
         self.root.after(0, self.refresh_combobox_options)
+        self.initial_batch = False
 
     def _ingest_live_alerts(self, entries: tuple[tuple[str | None, ...], ...]) -> None:
 
         #visualization_entries = (   ("2026-10-24", "14:30:00", "ModuleA", "E101", "Connection failed"),
          #                           ("2026-10-24", "14:31:00", "ModuleB", "E205", None),
           #                          ("2026-10-24", "14:32:00", "ModuleC", "E301", "Timeout"),  )
-
 
         for entry in entries:
             #date, time, module, errorcode, moreinfo

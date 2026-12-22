@@ -19,15 +19,11 @@ class LiveXMLTracker:
         self.last_size: int = 0
         self.encoding = None # reading in bytes first so that we can tell certainly where the file was read last time
         self.buffer: str = "" # this will contain the raw XML lines as strings, there may be unfinished entries.
-        self.first_file = True # implemented this to avoid "old_errors" being inserted into RTMonitor and the resulting spam
 
                                                  #   <Error ........"/>
         self.pattern: re.Pattern[str] = re.compile(r"<Error\b[^>]*/>") # * match zero or more characters
 
     def read_new_errors(self, filepath: str) -> list[dict[str, str | None]]:
-        if self.first_file:
-            self._set_start(filepath)
-
         self._reset_state_for_new_file(filepath)
 
         byte_xml_text = self._read_new_bytes(filepath)
@@ -40,15 +36,6 @@ class LiveXMLTracker:
 
 
         return entries
-
-    def _set_start(self, filepath: str) -> None:
-        self.first_file = False
-
-        self.current_file = filepath
-
-        self.current_size = os.path.getsize(filepath) # avoids RT_Monitor spam bug for already pre-written lines
-
-        self.last_size = self.current_size
 
     def _reset_state_for_new_file(self, filepath: str, hard_reset: bool = False) -> None:
         if self.current_file == filepath and not hard_reset:
@@ -156,7 +143,7 @@ class RealTimeMonitor:
         minutes = self.module_window.total_seconds()//60
         exact_time = datetime.now().strftime("%H:%M:%S")
 
-        return (f"{exact_time} {event.module}: Error '{event.errorcode}' - {event.moreinfo} occurred"
+        return (f"{exact_time} {event.module}: Error '{event.errorcode}' - {event.moreinfo} occurred "
                 f"{self.limit} times in the last {minutes} minutes" )
 
     def _check_global(self, event: ErrorEvent, now:datetime) -> str | None:
@@ -172,7 +159,7 @@ class RealTimeMonitor:
         minutes = self.global_window.total_seconds() // 60
         exact_time = datetime.now().strftime("%H:%M:%S")
 
-        return (f"{exact_time} GLOBAL: Error '{event.errorcode}' - {event.moreinfo} occurred"
+        return (f"{exact_time} GLOBAL: Error '{event.errorcode}' - {event.moreinfo} occurred "
                 f"{self.limit} times in the last {minutes} minutes")
 
     @staticmethod

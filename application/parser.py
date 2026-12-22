@@ -162,7 +162,7 @@ def force_parse_unfinished_xml(filepath: str) -> list[dict]:
                      "errorcode": elem.attrib.get("errorcode"),
                      "moreinfo": elem.attrib.get("moreinfo"),
                      "sampleID": sample_id,
-                     "carrierID": elem.attrib.get("carriedID"),
+                     "carrierID": elem.attrib.get("carrierID") or "", #carriedID spelled wrong before -> caused multiple inserts because of SQLite's unique constraint with NULL
                      "offline": elem.attrib.get("offline"),
                      "full_string": ETree.tostring(elem, encoding="unicode")}
             entries.append(entry)
@@ -177,7 +177,7 @@ def parse_one_live_error(xml_text: str) -> dict[str, str | None]:
 
     parsed_timestamp = parse_any_datetime(get_text_for_live_parse(elem, "timestamp"))
     date, time = split_date_time(parsed_timestamp)
-    module = get_module_name(get_text_for_live_parse(elem, "nodeID"), get_text_for_live_parse(elem, "nodetype"))
+    module = get_module_name(get_text_for_live_parse(elem, "nodetype"), get_text_for_live_parse(elem, "nodeID"))
     sample_id = normalize_sample_id(get_text_for_live_parse(elem, "sampleID"))
 
     return {  "date" : date,
